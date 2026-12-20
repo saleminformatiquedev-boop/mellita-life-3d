@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Mellita Life 3D — Kerkennah, Sfax, Tunisie</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Écran d'accueil -->
+      <div id="start-overlay" class="overlay">
+        <div class="start-card">
+          <div class="badge">Mellita • Île El Gharbi • Kerkennah, Sfax, Tunisie</div>
+          <h1>Mellita Life 3D</h1>
+          <p>
+            Vis la vie quotidienne de <strong>Mellita</strong> en 3D : visite l’<strong>École de Mellita</strong>,
+            l’<strong>Hôpital</strong>, la <strong>Mosquée</strong> et les <strong>3 Épiceries</strong> du village.
+            Tu commences avec <strong>10 000 $</strong> et peux envoyer de l’argent ou acheter des produits aux 5 habitants !
+          </p>
+          <div class="controls-preview">
+            <div><strong>Ton solde de départ :</strong> 10 000 $ (chaque personnage commence aussi à 10 000 $)</div>
+            <div><strong>Clavier :</strong> ZQSD / WASD / Flèches • <code>Shift</code> courir • <code>E</code> parler</div>
+            <div><strong>Android / Mobile :</strong> Joystick tactile + bouton Parler</div>
+          </div>
+          <button id="start-btn" class="btn-primary">Entrer dans Mellita (10 000 $)</button>
+        </div>
+      </div>
+
+      <!-- HUD -->
+      <div id="hud" class="hidden">
+        <div class="hud-top-left">
+          <div class="glass-panel wallet-panel">
+            <div class="panel-title">Mon Portefeuille</div>
+            <div class="balance-row">
+              <span id="player-balance">10 000 $</span>
+            </div>
+            <div id="gps-coords" class="gps-coords">34.6515° N, 11.0322° E</div>
+            <div class="wallet-actions">
+              <button id="open-transfer-btn" class="mini-btn" type="button">💸 Envoyer $</button>
+              <button id="open-char-admin-btn" class="mini-btn" type="button">⚙️ Admin</button>
+              <button id="reset-wallet-btn" class="mini-btn mini-btn-light" type="button" title="Réinitialiser à 10 000 $">↺</button>
+            </div>
+          </div>
+
+          <div class="glass-panel teleport-panel">
+            <div class="panel-title">50 Établissements de Mellita</div>
+            <input id="est-search-input" type="text" placeholder="Chercher épicerie, école..." class="est-search" />
+            <div id="teleport-buttons" class="teleport-list"></div>
+          </div>
+
+          <div id="inventory-panel" class="glass-panel inventory-panel hidden">
+            <div class="panel-title">Sac à dos</div>
+            <div id="inventory-list" class="inventory-pills"></div>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="top-right-btns">
+            <button id="map-style-btn" class="glass-btn" type="button">
+              🛰️ Satellite / 🗺️ Plan
+            </button>
+            <button id="time-toggle-btn" class="glass-btn" type="button">
+              ☀️ Jour / 🌅 Soir
+            </button>
+          </div>
+          <div class="glass-panel minimap-panel">
+            <canvas id="minimap" width="144" height="144"></canvas>
+            <div class="minimap-legend">
+              <span><i class="dot dot-player"></i>Toi</span>
+              <span><i class="dot dot-npc"></i>5 Habitants</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Double indicateur d'interaction (Personne ET/OU Établissement) -->
+        <div id="interact-container" class="interact-stack">
+          <button id="interact-npc-btn" class="interact-prompt hidden" type="button">
+            <span class="key-cap">E</span>
+            <span id="interact-npc-text">Parler</span>
+          </button>
+          <button id="interact-est-btn" class="interact-prompt interact-prompt-est hidden" type="button">
+            <span class="key-cap">F</span>
+            <span id="interact-est-text">Ouvrir établissement</span>
+          </button>
+        </div>
+
+        <!-- Toast notification -->
+        <div id="toast" class="toast hidden"></div>
+
+        <!-- Boîte de dialogue interactive + transfert direct -->
+        <div id="dialogue-box" class="dialogue-box hidden">
+          <div class="dialogue-header">
+            <div>
+              <div id="dialogue-name" class="dialogue-name">Nom</div>
+              <div id="dialogue-role" class="dialogue-role">Rôle</div>
+            </div>
+            <div class="dialogue-header-right">
+              <span id="dialogue-npc-balance" class="npc-balance-badge">10 000 $</span>
+              <button id="dialogue-open-admin" class="mini-btn" type="button">⚙️ Admin</button>
+              <button id="dialogue-close" class="dialogue-close" type="button" aria-label="Fermer">✕</button>
+            </div>
+          </div>
+          <p id="dialogue-text" class="dialogue-text"></p>
+          <div id="dialogue-choices" class="dialogue-choices"></div>
+
+          <!-- Transfert direct au personnage en face -->
+          <div class="direct-transfer">
+            <div class="direct-transfer-title">💸 Donner de l’argent à ce personnage :</div>
+            <div class="transfer-controls">
+              <input id="direct-amount-input" type="number" min="1" step="10" value="100" class="amount-input" />
+              <button id="direct-send-btn" type="button" class="send-btn">Envoyer $</button>
+              <button type="button" class="quick-amt" data-amt="50">50 $</button>
+              <button type="button" class="quick-amt" data-amt="200">200 $</button>
+              <button type="button" class="quick-amt" data-amt="500">500 $</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fiche Services & Achats devant chaque établissement -->
+        <div id="shop-box" class="dialogue-box hidden">
+          <div class="dialogue-header">
+            <div>
+              <div id="shop-name" class="dialogue-name">Établissement</div>
+              <div id="shop-category" class="dialogue-role">Catégorie</div>
+            </div>
+            <button id="shop-close" class="dialogue-close" type="button" aria-label="Fermer">✕</button>
+          </div>
+          <p id="shop-desc" class="dialogue-text"></p>
+          <div class="panel-title">Services disponibles</div>
+          <div id="shop-services" class="stamp-pills" style="margin-bottom: 12px;"></div>
+          <div class="panel-title">Acheter un produit ou service</div>
+          <div id="shop-products" class="dialogue-choices" style="margin-top: 6px;"></div>
+        </div>
+
+        <!-- Modale globale de transfert & soldes des 5 personnages -->
+        <div id="transfer-modal" class="overlay hidden">
+          <div class="transfer-card">
+            <div class="dialogue-header">
+              <div>
+                <div class="dialogue-name">Banque & Transferts — Mellita</div>
+                <div class="dialogue-role">Solde disponible : <strong id="modal-player-balance">10 000 $</strong></div>
+              </div>
+              <button id="transfer-modal-close" class="dialogue-close" type="button">✕</button>
+            </div>
+
+            <div class="transfer-form">
+              <label for="transfer-target">Choisir le joueur / habitant :</label>
+              <select id="transfer-target" class="transfer-select"></select>
+
+              <label for="transfer-amount">Montant à donner ($) :</label>
+              <div class="transfer-controls">
+                <input id="transfer-amount" type="number" min="1" step="10" value="250" class="amount-input" />
+                <button id="transfer-submit-btn" type="button" class="send-btn">Envoyer l’argent</button>
+              </div>
+            </div>
+
+            <div class="balances-section">
+              <div class="panel-title">Soldes des 5 personnages</div>
+              <div id="all-balances-list" class="balances-list"></div>
+            </div>
+
+            <div class="history-section">
+              <div class="panel-title">Historique récent</div>
+              <div id="tx-history-list" class="history-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interface d'Administration Personnelle de chaque Personnage -->
+        <div id="char-admin-modal" class="overlay hidden">
+          <div class="transfer-card">
+            <div class="dialogue-header">
+              <div>
+                <div class="dialogue-name">⚙️ Administration du Personnage</div>
+                <div class="dialogue-role">Gérer profil, services/produits, prix et transferts</div>
+              </div>
+              <button id="char-admin-close" class="dialogue-close" type="button">✕</button>
+            </div>
+
+            <div class="transfer-form">
+              <label for="admin-char-select">Personnage à administrer :</label>
+              <select id="admin-char-select" class="transfer-select"></select>
+
+              <div class="balance-item" style="margin-top:4px;">
+                <span>Solde du personnage :</span>
+                <strong id="admin-char-balance">10 000 $</strong>
+              </div>
+
+              <label for="admin-char-status">Statut :</label>
+              <select id="admin-char-status" class="transfer-select">
+                <option value="Ouvert">Ouvert / Disponible</option>
+                <option value="En pause">En pause</option>
+              </select>
+
+              <label for="admin-char-greeting">Message d’accueil :</label>
+              <textarea id="admin-char-greeting" rows="2" class="admin-textarea"></textarea>
+
+              <button id="admin-save-profile" type="button" class="mini-btn" style="width:fit-content;">
+                Enregistrer le profil
+              </button>
+            </div>
+
+            <div class="balances-section">
+              <div class="panel-title">Ses services & produits (éditables)</div>
+              <div id="admin-offers-list" class="balances-list"></div>
+              <div class="transfer-controls" style="margin-top:8px;">
+                <input id="admin-new-offer-name" type="text" placeholder="Nouveau service ou produit" class="amount-input" style="flex:1;width:auto;" />
+                <input id="admin-new-offer-price" type="number" min="1" value="30" class="amount-input" style="width:76px;" />
+                <button id="admin-add-offer-btn" type="button" class="send-btn">+ Ajouter</button>
+              </div>
+            </div>
+
+            <div class="balances-section">
+              <div class="panel-title">Envoyer de l’argent depuis ce personnage</div>
+              <div class="transfer-controls" style="margin-top:6px;">
+                <select id="admin-send-to" class="transfer-select" style="flex:1;"></select>
+                <input id="admin-send-amount" type="number" min="1" value="100" class="amount-input" style="width:82px;" />
+                <button id="admin-send-btn" type="button" class="send-btn">Envoyer $</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Contrôles tactiles pour Android / mobile -->
+        <div id="mobile-controls" class="mobile-controls">
+          <div id="joystick-zone" class="joystick-zone">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+          <button id="mobile-interact-btn" class="mobile-interact-btn hidden" type="button">
+            Parler
+          </button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
